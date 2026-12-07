@@ -8,6 +8,7 @@
 # 图像本质是 NumPy 数组：彩色图通常为 (高, 宽, 3)，访问像素用 [y, x]。
 # 本程序每帧独立处理，没有跨帧跟踪；两条边长短接近时，选中的边可能切换。
 
+import json
 import math
 
 import cv2
@@ -16,6 +17,7 @@ import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from std_msgs.msg import String
 
 
 # OpenCV 的 H 范围为 0~179，S/V 范围为 0~255。
@@ -261,6 +263,10 @@ class SkyBoxDetection(Node):
         super().__init__("sky_box_detection")
         self.cap = None
         self.timer = None
+        # 深度 10；默认 RELIABLE + VOLATILE，每条消息只表示一种颜色。
+        self.colorarea_pub = self.create_publisher(String, "/camera/colorarea", 10)
+        self.angledeg_pub = self.create_publisher(String, "/camera/angledeg", 10)
+        self.certeryvel_pub = self.create_publisher(String, "/camera/certeryvel", 10)
 
     def start(self):
         # read_only 防止运行中修改参数后，实际设备/算法与参数显示不一致。
@@ -292,6 +298,7 @@ class SkyBoxDetection(Node):
         if not ok or frame is None:
             raise RuntimeError("摄像头读取失败，请检查 USB 连接。")
         results = detect(frame, self.max_angle)
+        self.publish_results(results, frame.shape[0])
         # 调试图先生成，避免 draw_results 的标注混入原始画面。
         cv2.imshow("Color masks - debug", draw_debug_view(frame, results))
         cv2.imshow("Color boundary detection", draw_results(frame, results))
@@ -299,6 +306,24 @@ class SkyBoxDetection(Node):
             self.get_logger().info("收到退出按键，停止检测。")
             rclpy.try_shutdown(context=self.context)
         # 不查询 WND_PROP_VISIBLE，避免 Linux 窗口后端的兼容性问题。
+
+    def publish_results(self, results, height):
+        """每帧按蓝、红顺序发布；无合格边界时用 JSON null 表示。"""
+        for color in ("BLUE", "RED"):
+            result = results[color]
+            line = result["line"]
+            angle = float(result["angle"]) if line is not None else None
+            center_y = float((int(line[1]) + int(line[3])) / (2.0 * height)) if line is not None else None
+            for publisher, field, value in (
+                (self.colorarea_pub, "area_ratio", float(result["area_ratio"])),
+                (self.angledeg_pub, "angle_deg", angle),
+                (self.certeryvel_pub, "center_y_ratio", center_y),
+            ):
+                message = String()
+                message.data = json.dumps(
+                    {"color": color, field: value}, separators=(",", ":"), allow_nan=False
+                )
+                publisher.publish(message)
 
     def close_camera(self):
         if self.timer is not None:
