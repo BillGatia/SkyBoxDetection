@@ -19,6 +19,8 @@ setup(
     entry_points={
         "console_scripts": [
             "sky_box_detection = sky_box_detection.main:main",
+            "main_adddepth = sky_box_detection.main_adddepth:main",
+            "depth_detect_node = sky_box_detection.depth_detect_node:main",
         ],
     },
 )
