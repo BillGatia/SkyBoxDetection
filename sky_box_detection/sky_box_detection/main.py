@@ -84,12 +84,12 @@ def find_boundary(component, max_angle=MAX_ABS_ANGLE):
         return None
 
     # 先排除超角度线段，再按长度拟合；异常线不参与最终边界选择。
-    # lines 的形状通常为 (N, 1, 4)，lines[:, 0] 去掉中间一层，得到 N 组端点。
+    # 将 (N, 1, 4) 或 (N, 4) 统一为每行四个端点坐标。
     # (line for ... if ...) 是生成器表达式：逐条取出并筛掉角度超限的线段。
     # sorted 返回排序后的列表；key=lambda p: ... 是匿名函数，指定按线长排序。
     # hypot(dx, dy) 等于 sqrt(dx²+dy²)；reverse=True 表示从长到短。
     candidates = sorted(
-        (line for line in lines[:, 0] if abs(line_angle(line)) <= max_angle),
+        (line for line in lines.reshape(-1, 4) if abs(line_angle(line)) <= max_angle),
         key=lambda p: math.hypot(p[2]-p[0], p[3]-p[1]), reverse=True,
     )
     # nonzero 返回所有非零像素的行号、列号，分别对应 y、x（注意顺序）。
