@@ -71,9 +71,11 @@ class DepthDetectNode(Node):
         if not self.cap.isOpened():
             raise RuntimeError(f"无法打开摄像头 {camera}，请检查连接、编号和设备占用。")
 
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 720)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        self.cap.set(cv2.CAP_PROP_FPS, 10)
+        #相机不支持720*480时，会报错：global cap_v4l.cpp:1050 tryIoctl VIDEOIO(V4L2:/dev/video0): select() timeout。同时程序ok, frame = self.cap.read()里，ok会false，frame会None。
+        #解决方案：v4l2-ctl -d /dev/video0 -D --list-formats-ext查看支持的格式。
+        # self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        # self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640) 
+        # self.cap.set(cv2.CAP_PROP_FPS, 10.0)
         self.timer = self.create_timer(1.0 / 30.0, self.process_frame)
 
     def process_frame(self):

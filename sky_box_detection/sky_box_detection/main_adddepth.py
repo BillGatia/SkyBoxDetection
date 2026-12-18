@@ -349,6 +349,10 @@ class SkyBoxDepthAssist(Node):
         self.add_on_set_parameters_callback(self.validate_parameters)
 
         self.cap = cv2.VideoCapture(camera)
+        # self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        # self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640) 
+        # self.cap.set(cv2.CAP_PROP_FPS, 10.0)
+
         if not self.cap.isOpened():
             raise RuntimeError(
                 f"无法打开摄像头 {camera}，请检查 USB 连接、编号和设备占用。"
