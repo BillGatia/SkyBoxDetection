@@ -263,6 +263,7 @@ class SkyBoxDetection(Node):
         super().__init__("sky_box_detection")
         self.cap = None
         self.timer = None
+        self.imshow = False
         # 深度 10；默认 RELIABLE + VOLATILE，每条消息只表示一种颜色。
         self.colorarea_pub = self.create_publisher(String, "/camera/colorarea", 10)
         self.angledeg_pub = self.create_publisher(String, "/camera/angledeg", 10)
@@ -278,6 +279,10 @@ class SkyBoxDetection(Node):
             "max_angle", MAX_ABS_ANGLE,
             ParameterDescriptor(description="最大绝对角度，范围 0~90 度", read_only=True),
         ).value
+        self.imshow = self.declare_parameter(
+            "imshow", True,
+            ParameterDescriptor(description="是否显示窗口", read_only=True),
+        ).value
         if not 0 <= self.max_angle <= 90:
             raise ValueError("max_angle 必须在 0~90 度之间。")
 
@@ -286,8 +291,9 @@ class SkyBoxDetection(Node):
             raise RuntimeError(
                 f"无法打开摄像头 {camera}，请检查 USB 连接、编号和设备占用。"
             )
-        cv2.namedWindow("Color masks - debug", cv2.WINDOW_NORMAL)
-        cv2.namedWindow("Color boundary detection", cv2.WINDOW_NORMAL)
+        if self.imshow:
+            cv2.namedWindow("Color masks - debug", cv2.WINDOW_NORMAL)
+            cv2.namedWindow("Color boundary detection", cv2.WINDOW_NORMAL)
         self.timer = self.create_timer(1.0 / 30.0, self.process_frame)
         self.get_logger().info(
             f"摄像头 {camera} 已打开，最大角度 {self.max_angle} 度；按 Q / Esc 或 Ctrl+C 退出。"
@@ -299,12 +305,13 @@ class SkyBoxDetection(Node):
             raise RuntimeError("摄像头读取失败，请检查 USB 连接。")
         results = detect(frame, self.max_angle)
         self.publish_results(results, frame.shape[0])
-        # 调试图先生成，避免 draw_results 的标注混入原始画面。
-        cv2.imshow("Color masks - debug", draw_debug_view(frame, results))
-        cv2.imshow("Color boundary detection", draw_results(frame, results))
-        if cv2.waitKey(1) & 0xFF in (ord("q"), ord("Q"), 27):
-            self.get_logger().info("收到退出按键，停止检测。")
-            rclpy.try_shutdown(context=self.context)
+        if self.imshow:
+            # 调试图先生成，避免 draw_results 的标注混入原始画面。
+            cv2.imshow("Color masks - debug", draw_debug_view(frame, results))
+            cv2.imshow("Color boundary detection", draw_results(frame, results))
+            if cv2.waitKey(1) & 0xFF in (ord("q"), ord("Q"), 27):
+                self.get_logger().info("收到退出按键，停止检测。")
+                rclpy.try_shutdown(context=self.context)
         # 不查询 WND_PROP_VISIBLE，避免 Linux 窗口后端的兼容性问题。
 
     def publish_results(self, results, height):
@@ -333,7 +340,8 @@ class SkyBoxDetection(Node):
                 self.cap.release()
                 self.cap = None
         finally:
-            cv2.destroyAllWindows()
+            if self.imshow:
+                cv2.destroyAllWindows()
 
 
 def main(args=None):
